@@ -1,7 +1,7 @@
 # management-interface
 
 This is a small web server which supports for management and
-configuration of Cacophononator devices from the [The Cacophony
+configuration of DOC AI Cam devices from the [The Cacophony
 Project](https://cacophony.org.nz).
 
 ## Building
