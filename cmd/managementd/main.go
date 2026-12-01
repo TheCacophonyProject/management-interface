@@ -104,7 +104,7 @@ func maybeTriggerStayOnFor() {
 
 type Args struct {
 	logging.LogArgs
-	IdleTimeout time.Duration `arg:"--idle-timeout" default:"10m" help:"when started by socket activation, exit after this long without requests or clients"`
+	IdleTimeout time.Duration `arg:"--idle-timeout" default:"10m" help:"when started by socket activation, exit after this long without requests or clients (0 to never exit)"`
 }
 
 func (Args) Version() string {
@@ -379,22 +379,27 @@ func main() {
 	// Handle the frame listener in a separate goroutine
 	go handleFrameListenerLoop()
 
-	// httpListener clears the environment it reads, so see first if systemd started us.
-	activated := systemdListenFDs(os.Getenv("LISTEN_PID"), os.Getenv("LISTEN_FDS"), os.Getpid()) > 0
-	listener, err := httpListener()
+	listener, socketActivated, err := httpListener()
 	if err != nil {
 		log.Fatal(err)
 	}
 	srv := &http.Server{Handler: router}
-	if activated {
+	// Closed once srv has been shut down and the requests in progress have finished.
+	shutDown := make(chan struct{})
+	if socketActivated {
 		log.Printf("listening on %s, socket activated", listener.Addr())
-		go exitWhenIdle(srv)
+		go func() {
+			shutdownWhenIdle(srv)
+			close(shutDown)
+		}()
 	} else {
 		log.Printf("listening on %s", listener.Addr())
 	}
 	if err := srv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+	// Serve returns as soon as Shutdown is called, so wait for it to finish.
+	<-shutDown
 	// The frame socket's listener doesn't get to remove it, as nothing returns.
 	os.Remove(frameSocket)
 }

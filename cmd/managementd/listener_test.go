@@ -35,9 +35,9 @@ func TestSystemdListenFDs(t *testing.T) {
 func TestHTTPListenerFromSystemd(t *testing.T) {
 	if os.Getenv("TEST_SOCKET_ACTIVATED_CHILD") == "1" {
 		// The test only gets a response if this uses the socket on fd 3, not port 80.
-		l, err := httpListener()
-		if err != nil {
-			fmt.Println(err)
+		l, socketActivated, err := httpListener()
+		if err != nil || !socketActivated {
+			fmt.Println("socket activated:", socketActivated, "error:", err)
 			os.Exit(1)
 		}
 		http.Serve(l, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
