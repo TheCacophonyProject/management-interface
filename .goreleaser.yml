@@ -40,6 +40,8 @@ nfpms:
         dst: /etc/avahi/services/managementd.service
       - src: _release/managementd.service
         dst: /etc/systemd/system/managementd.service
+      - src: _release/managementd.socket
+        dst: /etc/systemd/system/managementd.socket
     scripts:
       postinstall: "_release/postinstall.sh"
 

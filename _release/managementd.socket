@@ -1,0 +1,9 @@
+[Unit]
+Description=Cacophonator management interface socket
+ConditionPathExists=/etc/salt/minion_id
+
+[Socket]
+ListenStream=80
+
+[Install]
+WantedBy=multi-user.target
