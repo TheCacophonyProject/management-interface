@@ -7,6 +7,8 @@ async function fetchConfig() {
   const response = await fetch("/api/config", {
     headers: {
       Authorization: "Basic " + btoa("admin:feathers"),
+      // Lets the config API tell requests from these pages apart from sidekick.
+      "X-Client": "management-interface",
     },
   });
   if (!response.ok) {
@@ -45,6 +47,8 @@ async function saveConfig(section, data) {
       method: "POST",
       headers: {
         Authorization: "Basic " + btoa("admin:feathers"),
+        // Lets the config API tell requests from these pages apart from sidekick.
+        "X-Client": "management-interface",
       },
       body: formData,
     });

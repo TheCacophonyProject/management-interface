@@ -157,7 +157,7 @@ func listenForClassifications() {
 			continue
 		}
 
-		if len(signal.Body) != 13 {
+		if len(signal.Body) != 14 {
 			log.Warnf("classifications: unexpected signal body length %d for %s", len(signal.Body), signal.Name)
 			continue
 		}
@@ -182,6 +182,11 @@ func listenForClassifications() {
 			log.Warnf("classifications: unexpected Confidence type %T", signal.Body[4])
 			continue
 		}
+		confident, ok := signal.Body[13].(bool)
+		if !ok {
+			log.Warnf("classifications: unexpected Confdent type %T", signal.Body[13])
+			continue
+		}
 
 		frameCh <- &FrameData{
 			Classification: &ClassificationEvent{
@@ -191,6 +196,7 @@ func listenForClassifications() {
 				Confidence: confidence,
 				Live:       live,
 				Time:       time.Now(),
+				Confident:  confident,
 			},
 		}
 	}
@@ -268,6 +274,7 @@ func main() {
 	apiRouter.HandleFunc("/recordings", apiObj.GetRecordings).Methods("GET")
 	apiRouter.HandleFunc("/recording/{id}", apiObj.GetRecording).Methods("GET")
 	apiRouter.HandleFunc("/recording/{id}", apiObj.DeleteRecording).Methods("DELETE")
+	// TODO if sidekick isn't using this remove it
 	apiRouter.HandleFunc("/camera/snapshot", apiObj.TakeSnapshot).Methods("PUT")
 	apiRouter.HandleFunc("/camera/snapshot-recording", apiObj.TakeSnapshotRecording).Methods("PUT")
 	apiRouter.HandleFunc("/signal-strength", apiObj.GetSignalStrength).Methods("GET")
@@ -354,7 +361,7 @@ func main() {
 	apiRouter.HandleFunc("/offload-status", apiObj.RecordingOffloadStatus).Methods("GET")
 	apiRouter.HandleFunc("/cancel-offload", apiObj.CancelOffload).Methods("PUT")
 	apiRouter.HandleFunc("/thermal/long-test-recording", apiObj.TakeLongTestThermalRecording).Methods("PUT")
-	apiRouter.HandleFunc("/thermal/short-test-recording", apiObj.TakeShortTestThermalRecording).Methods("PUT")
+	apiRouter.HandleFunc("/thermal/short-test-recording", apiObj.TakeLowPowerTestThermalRecording).Methods("PUT")
 	apiRouter.HandleFunc("/thermal/thermal-status", apiObj.TestThermalRecordingStatus).Methods("GET")
 	apiRouter.HandleFunc("/offload-now", apiObj.ForceRp2040Offload).Methods("PUT")
 	apiRouter.HandleFunc("/serve-frames-now", apiObj.PrioritiseFrameServe).Methods("PUT")
@@ -797,4 +804,5 @@ type ClassificationEvent struct {
 	Confidence int32
 	Live       bool
 	Time       time.Time
+	Confident  bool
 }
