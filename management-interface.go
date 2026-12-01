@@ -19,9 +19,11 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 package managementinterface
 
 import (
+	"embed"
 	"encoding/json"
 	"html/template"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -30,6 +32,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	versionreporter "github.com/TheCacophonyProject/event-reporter/v3/version-reporter"
@@ -42,32 +45,74 @@ import (
 	"golang.org/x/text/language"
 
 	"github.com/TheCacophonyProject/go-utils/logging"
-	"github.com/gobuffalo/packr"
 	"github.com/gorilla/mux"
 )
 
 var log = logging.NewLogger("info")
 
-// Using a packr box means the html files are bundled up in the binary application.
-var templateBox = packr.NewBox("./html")
+// The html templates and static files are embedded in the binary. Embedding
+// costs nothing at startup: the files are read straight out of the binary when
+// they're needed, instead of being unpacked into memory whenever managementd starts.
+//
+//go:embed html
+var htmlFiles embed.FS
 
-// tmpl is our pointer to our parsed templates.
-var tmpl *template.Template
+//go:embed static
+var staticFiles embed.FS
 
-// This does some initialisation.  It parses our html templates up front and
-// finds the location where this executable was started.
-func init() {
-	// The name of the device we are running this executable on.
-	deviceName := getDeviceName()
-	tmpl = template.New("")
-	tmpl.Funcs(template.FuncMap{"DeviceName": func() string { return deviceName }})
-	for _, name := range templateBox.List() {
-		t := tmpl.New(name)
-		s, err := templateBox.FindString(name)
-		if err != nil {
-			log.Fatal(err)
+// StaticFS returns the embedded static files, with static/ as the root.
+func StaticFS() fs.FS {
+	static, err := fs.Sub(staticFiles, "static")
+	if err != nil {
+		panic(err)
+	}
+	return static
+}
+
+var (
+	// tmpl is our pointer to our parsed templates, see templates().
+	tmpl     *template.Template
+	tmplErr  error
+	tmplOnce sync.Once
+)
+
+// templates parses the html templates the first time they're needed. Most of the
+// time managementd runs with nobody looking at its web interface, so this isn't
+// done at startup. It also finds the device name that's inserted into the templates.
+func templates() (*template.Template, error) {
+	tmplOnce.Do(func() {
+		// The name of the device we are running this executable on.
+		deviceName := getDeviceName()
+		t := template.New("")
+		t.Funcs(template.FuncMap{"DeviceName": func() string { return deviceName }})
+		tmplErr = fs.WalkDir(htmlFiles, "html", func(path string, d fs.DirEntry, err error) error {
+			if err != nil || d.IsDir() {
+				return err
+			}
+			s, err := htmlFiles.ReadFile(path)
+			if err != nil {
+				return err
+			}
+			_, err = t.New(strings.TrimPrefix(path, "html/")).Parse(string(s))
+			return err
+		})
+		if tmplErr == nil {
+			tmpl = t
 		}
-		template.Must(t.Parse(s))
+	})
+	return tmpl, tmplErr
+}
+
+// executeTemplate writes the named template to w.
+func executeTemplate(w http.ResponseWriter, name string, data any) {
+	t, err := templates()
+	if err != nil {
+		log.Printf("failed to parse html templates: %v", err)
+		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		return
+	}
+	if err := t.ExecuteTemplate(w, name, data); err != nil {
+		log.Printf("failed to execute template %s: %v", name, err)
 	}
 }
 
@@ -247,17 +292,17 @@ func DiskMemoryHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Execute the actual template.
-	tmpl.ExecuteTemplate(w, "disk-memory.html", outputStruct)
+	executeTemplate(w, "disk-memory.html", outputStruct)
 }
 
 // IndexHandler is the root handler.
 func IndexHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl.ExecuteTemplate(w, "index.html", nil)
+	executeTemplate(w, "index.html", nil)
 }
 
 // AdvancedMenuHandler is a screen to more advanced settings.
 func AdvancedMenuHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl.ExecuteTemplate(w, "advanced.html", nil)
+	executeTemplate(w, "advanced.html", nil)
 }
 
 // Get the IP address for a given interface.  There can be 0, 1 or 2 (e.g. IPv4 and IPv6)
@@ -319,7 +364,7 @@ func NetworkHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// Need to respond to individual requests to test if a network status is up or down.
-	tmpl.ExecuteTemplate(w, "network.html", state)
+	executeTemplate(w, "network.html", state)
 }
 
 type wifiNetwork struct {
@@ -363,7 +408,7 @@ func WifiNetworkHandler(w http.ResponseWriter, r *http.Request) {
 		wifiProps.Error = "Wifi Error: " + err.Error()
 	}
 
-	tmpl.ExecuteTemplate(w, "wifi-networks.html", wifiProps)
+	executeTemplate(w, "wifi-networks.html", wifiProps)
 }
 
 // AboutHandlerGen is a wrapper for the AboutHandler function.
@@ -410,7 +455,7 @@ func AboutHandler(w http.ResponseWriter, r *http.Request, conf *goconfig.Config)
 	packages, err := versionreporter.GetInstalledPackages()
 	if err != nil {
 		resp.ErrorMessage = errorMessage(err)
-		tmpl.ExecuteTemplate(w, "about.html", resp)
+		executeTemplate(w, "about.html", resp)
 	}
 	log.Printf("Packages are %v", packages)
 	keys := make([]string, len(packages))
@@ -428,7 +473,7 @@ func AboutHandler(w http.ResponseWriter, r *http.Request, conf *goconfig.Config)
 	}
 	resp.PackageDataRows = data
 
-	tmpl.ExecuteTemplate(w, "about.html", resp)
+	executeTemplate(w, "about.html", resp)
 }
 
 // CheckInterfaceHandler checks an interface to see if it is up or down.
@@ -462,11 +507,11 @@ func CheckInterfaceHandler(w http.ResponseWriter, r *http.Request) {
 
 // CameraHandler will show a frame from the camera to help with positioning
 func CameraHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl.ExecuteTemplate(w, "camera.html", nil)
+	executeTemplate(w, "camera.html", nil)
 }
 
 func LowPowerThermalRecordingHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl.ExecuteTemplate(w, "low-power-thermal-recording.html", nil)
+	executeTemplate(w, "low-power-thermal-recording.html", nil)
 }
 
 // CameraSnapshot - Still image from Lepton camera
@@ -475,29 +520,29 @@ func CameraSnapshot(w http.ResponseWriter, r *http.Request) {
 }
 
 func TimeHandler(w http.ResponseWriter, r *http.Request) {
-	tmpl.ExecuteTemplate(w, "clock.html", nil)
+	executeTemplate(w, "clock.html", nil)
 }
 
 // Rename page to change device name and group
 func Rename(w http.ResponseWriter, r *http.Request) {
-	tmpl.ExecuteTemplate(w, "rename.html", nil)
+	executeTemplate(w, "rename.html", nil)
 }
 
 // Config page to change devices config
 func Config(w http.ResponseWriter, r *http.Request) {
-	tmpl.ExecuteTemplate(w, "config.html", nil)
+	executeTemplate(w, "config.html", nil)
 }
 
 func Modem(w http.ResponseWriter, r *http.Request) {
-	tmpl.ExecuteTemplate(w, "modem.html", nil)
+	executeTemplate(w, "modem.html", nil)
 }
 
 func Trap(w http.ResponseWriter, r *http.Request) {
-	tmpl.ExecuteTemplate(w, "trap.html", nil)
+	executeTemplate(w, "trap.html", nil)
 }
 
 func Battery(w http.ResponseWriter, r *http.Request) {
-	tmpl.ExecuteTemplate(w, "battery.html", nil)
+	executeTemplate(w, "battery.html", nil)
 }
 
 func DownloadTemperatureCSV(w http.ResponseWriter, r *http.Request) {
@@ -576,7 +621,7 @@ func Audiobait(w http.ResponseWriter, r *http.Request) {
 	playSchedule, err := playlist.LoadScheduleFromDisk(goconfig.DefaultAudioBait().Dir)
 	if err != nil {
 		log.Println(err)
-		tmpl.ExecuteTemplate(w, "audiobait.html", audiobaitResponse{
+		executeTemplate(w, "audiobait.html", audiobaitResponse{
 			ErrorMessage: err.Error(),
 		})
 		return
@@ -584,7 +629,7 @@ func Audiobait(w http.ResponseWriter, r *http.Request) {
 	library, err := audiofilelibrary.OpenLibrary(goconfig.DefaultAudioBait().Dir)
 	if err != nil {
 		log.Println(err)
-		tmpl.ExecuteTemplate(w, "audiobait.html", audiobaitResponse{
+		executeTemplate(w, "audiobait.html", audiobaitResponse{
 			ErrorMessage: err.Error(),
 		})
 		return
@@ -631,7 +676,7 @@ func Audiobait(w http.ResponseWriter, r *http.Request) {
 		},
 		Running: true,
 	}
-	tmpl.ExecuteTemplate(w, "audiobait.html", ar)
+	executeTemplate(w, "audiobait.html", ar)
 }
 
 func errorMessage(err error) string {

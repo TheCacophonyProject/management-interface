@@ -25,6 +25,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -34,8 +35,6 @@ import (
 	"time"
 
 	"github.com/godbus/dbus"
-
-	"github.com/gobuffalo/packr"
 
 	"github.com/gorilla/mux"
 	"golang.org/x/net/websocket"
@@ -223,11 +222,11 @@ func main() {
 	router := mux.NewRouter()
 
 	// Serve up static content.
-	static := packr.NewBox("../../static")
-	router.PathPrefix("/static/").Handler(http.StripPrefix("/static/", http.FileServer(static)))
+	static := managementinterface.StaticFS()
+	router.PathPrefix("/static/").Handler(http.StripPrefix("/static/", http.FileServer(http.FS(static))))
 	router.Handle("/ws", websocket.Handler(WebsocketServer))
 	router.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
-		favicon, err := static.Find("favicon.ico")
+		favicon, err := fs.ReadFile(static, "favicon.ico")
 		if err != nil {
 			http.Error(w, "Favicon not found", http.StatusNotFound)
 			return

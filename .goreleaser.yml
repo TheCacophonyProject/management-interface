@@ -21,9 +21,7 @@ builds:
     ldflags: -s -w -X main.version={{.Version}}
     hooks:
       pre:
-        - packr
         - tsc
-      post: packr clean
 
 nfpms:
   - vendor: The Cacophony Project

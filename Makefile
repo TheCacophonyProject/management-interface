@@ -1,14 +1,10 @@
 .PHONY: build-arm
-build-arm: install-packr
-	GOOS=linux GOARCH=arm64 packr build -ldflags="-s -w" ./cmd/managementd
-
-.PHONY: install-packr
-install-packr:
-	go install github.com/gobuffalo/packr/packr@v1.30.1
+build-arm:
+	GOOS=linux GOARCH=arm64 go build -ldflags="-s -w" ./cmd/managementd
 
 .PHONY: build
-build: install-packr install-typescript
-	packr build -ldflags="-s -w" ./cmd/managementd
+build: install-typescript
+	go build -ldflags="-s -w" ./cmd/managementd
 
 
 .PHONY: install-typescript
@@ -19,10 +15,9 @@ install-typescript:
 	npx tsc
 
 .PHONY: release
-release: install-packr install-typescript
+release: install-typescript
 	curl -sL https://git.io/goreleaser | bash
 
 .PHONY: clean
 clean:
-	packr clean
 	rm managementd
