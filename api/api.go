@@ -697,6 +697,8 @@ func (api *ManagementAPI) SetConfig(w http.ResponseWriter, r *http.Request) {
 		ensureLowPowerForInstantClassify(newConfig)
 		api.ensurePowerModeForComms(newConfig)
 	}
+	// After the above, which look at whether the comms section was given.
+	moveLegacyTrapSettings(newConfig)
 
 	if err := api.checkTrapProgram(newConfig); err != nil {
 		badRequest(&w, err)
@@ -748,8 +750,10 @@ func (api *ManagementAPI) GetConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	defaults := goconfig.GetDefaults()
+	defaults[goconfig.CommsKey] = newLegacyComms(goconfig.DefaultComms(), goconfig.DefaultTrap())
 	defaultValues := map[string]interface{}{}
-	for k, v := range goconfig.GetDefaults() {
+	for k, v := range defaults {
 		defaultValues[toCamelCase(k)] = v
 	}
 
@@ -762,6 +766,14 @@ func (api *ManagementAPI) GetConfig(w http.ResponseWriter, r *http.Request) {
 		// Once sidekick is updated we can remove this
 		reportSidekickPowerMode(values)
 	}
+	// After the above, which reads the comms section as it is in the config.
+	// The trap settings as they are used, with the defaults for what isn't set.
+	trap := goconfig.DefaultTrap()
+	if err := api.config.Unmarshal(goconfig.TrapKey, &trap); err != nil {
+		serverError(&w, err)
+		return
+	}
+	values[goconfig.CommsKey] = newLegacyComms(*values[goconfig.CommsKey].(*goconfig.Comms), trap)
 
 	configValuesCC := map[string]interface{}{}
 	for k, v := range values {
