@@ -184,7 +184,7 @@ func listenForClassifications() {
 		}
 		confident, ok := signal.Body[13].(bool)
 		if !ok {
-			log.Warnf("classifications: unexpected Confdent type %T", signal.Body[13])
+			log.Warnf("classifications: unexpected Confident type %T", signal.Body[13])
 			continue
 		}
 
