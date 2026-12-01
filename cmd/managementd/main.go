@@ -23,6 +23,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"io"
 	"io/fs"
 	"net"
@@ -103,6 +104,7 @@ func maybeTriggerStayOnFor() {
 
 type Args struct {
 	logging.LogArgs
+	IdleTimeout time.Duration `arg:"--idle-timeout" default:"10m" help:"when started by socket activation, exit after this long without requests or clients"`
 }
 
 func (Args) Version() string {
@@ -205,6 +207,7 @@ func main() {
 	args := procArgs()
 
 	log = logging.NewLogger(args.LogLevel)
+	idleTimeout = args.IdleTimeout
 
 	log.Printf("running version: %s", version)
 
@@ -215,6 +218,8 @@ func main() {
 	}
 
 	router := mux.NewRouter()
+	router.Use(trackActivity)
+	lastRequest.Store(time.Now().UnixNano())
 
 	// Serve up static content.
 	static := managementinterface.StaticFS()
@@ -374,12 +379,24 @@ func main() {
 	// Handle the frame listener in a separate goroutine
 	go handleFrameListenerLoop()
 
+	// httpListener clears the environment it reads, so see first if systemd started us.
+	activated := systemdListenFDs(os.Getenv("LISTEN_PID"), os.Getenv("LISTEN_FDS"), os.Getpid()) > 0
 	listener, err := httpListener()
 	if err != nil {
 		log.Fatal(err)
 	}
-	log.Printf("listening on %s", listener.Addr())
-	log.Fatal(http.Serve(listener, router))
+	srv := &http.Server{Handler: router}
+	if activated {
+		log.Printf("listening on %s, socket activated", listener.Addr())
+		go exitWhenIdle(srv)
+	} else {
+		log.Printf("listening on %s", listener.Addr())
+	}
+	if err := srv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+	// The frame socket's listener doesn't get to remove it, as nothing returns.
+	os.Remove(frameSocket)
 }
 
 func handleFrameListenerLoop() {

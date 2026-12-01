@@ -1,5 +1,6 @@
 # Started by managementd.socket when something first connects to port 80, which
-# passes its listening socket on to managementd. It keeps running after that.
+# passes its listening socket on to managementd. It exits again when it has been
+# idle for a while, and the socket starts it for the next connection.
 [Unit]
 Description=Cacophonator management interface
 # Also when managementd is started or restarted directly, so it always gets its
