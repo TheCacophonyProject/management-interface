@@ -6,4 +6,4 @@ ConditionPathExists=/etc/salt/minion_id
 ListenStream=80
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=sockets.target

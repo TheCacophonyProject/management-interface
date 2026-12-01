@@ -26,6 +26,7 @@ func moveLegacyTrapSettings(newConfig map[string]any) {
 	if !ok {
 		return
 	}
+	commsLen := len(comms)
 	trap := map[string]any{}
 	for commsKey, trapKey := range legacyCommsTrapKeys {
 		value, ok := comms[commsKey]
@@ -53,11 +54,13 @@ func moveLegacyTrapSettings(newConfig map[string]any) {
 			log.Errorf("Ignoring comms trap-enabled-by-default, expected a boolean, got %v", value)
 		}
 	}
+	// Don't leave behind a comms section that only had trap settings, even if none of
+	// them are moved (e.g. they were all null). One that was sent empty is left alone.
+	if len(comms) == 0 && commsLen > 0 {
+		delete(newConfig, goconfig.CommsKey)
+	}
 	if len(trap) == 0 {
 		return
-	}
-	if len(comms) == 0 {
-		delete(newConfig, goconfig.CommsKey)
 	}
 	if given, ok := newConfig[goconfig.TrapKey].(map[string]any); ok {
 		for key, value := range trap {

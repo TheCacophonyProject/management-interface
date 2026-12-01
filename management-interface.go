@@ -460,6 +460,7 @@ func AboutHandler(w http.ResponseWriter, r *http.Request, conf *goconfig.Config)
 	if err != nil {
 		resp.ErrorMessage = errorMessage(err)
 		executeTemplate(w, "about.html", resp)
+		return
 	}
 	log.Printf("Packages are %v", packages)
 	keys := make([]string, len(packages))

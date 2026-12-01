@@ -1,8 +1,12 @@
-# Started by managementd.socket when something connects to port 80, and exits
-# again when it has been idle for a while.
+# Started by managementd.socket when something first connects to port 80, which
+# passes its listening socket on to managementd. It keeps running after that.
 [Unit]
 Description=Cacophonator management interface
-After=network.target
+# Also when managementd is started or restarted directly, so it always gets its
+# socket from managementd.socket. Upgrades from versions without the socket rely on
+# this, as the socket can only take port 80 once the old managementd has stopped.
+Wants=managementd.socket
+After=network.target managementd.socket
 ConditionPathExists=/etc/salt/minion_id
 
 [Service]

@@ -11,8 +11,8 @@ SERVICES_TO_MANAGE=(
 
 # Earlier versions started managementd.service at boot. That's the socket's job
 # now, so stop that. If managementd is running (an upgrade) it still holds the
-# port, so the socket can't be started yet: it takes over the next time
-# managementd restarts, which salt does after an update.
+# port, so the socket can't be started yet. It takes over the next time
+# managementd.service is restarted (it Wants= the socket), or at the next boot.
 systemctl disable managementd.service 2>/dev/null || true
 if systemctl is-active --quiet managementd.service; then
     SERVICES_TO_MANAGE=("managementd.socket:none")

@@ -773,7 +773,12 @@ func (api *ManagementAPI) GetConfig(w http.ResponseWriter, r *http.Request) {
 		serverError(&w, err)
 		return
 	}
-	values[goconfig.CommsKey] = newLegacyComms(*values[goconfig.CommsKey].(*goconfig.Comms), trap)
+	comms, ok := values[goconfig.CommsKey].(*goconfig.Comms)
+	if !ok {
+		serverError(&w, fmt.Errorf("unexpected comms config type %T", values[goconfig.CommsKey]))
+		return
+	}
+	values[goconfig.CommsKey] = newLegacyComms(*comms, trap)
 
 	configValuesCC := map[string]interface{}{}
 	for k, v := range values {

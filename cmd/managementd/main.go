@@ -23,7 +23,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
-	"fmt"
 	"io"
 	"io/fs"
 	"net"
@@ -209,14 +208,10 @@ func main() {
 
 	log.Printf("running version: %s", version)
 
-	config, err := ParseConfig(configDir)
+	config, err := goconfig.New(configDir)
 	if err != nil {
 		log.Fatal(err)
 		return
-	}
-	log.Printf("config: %v", config)
-	if config.Port != 80 {
-		log.Printf("warning: avahi service is advertised on port 80 but port %v is being used", config.Port)
 	}
 
 	router := mux.NewRouter()
@@ -245,11 +240,11 @@ func main() {
 	router.HandleFunc("/network", managementinterface.NetworkHandler).Methods("GET")
 	router.HandleFunc("/interface-status/{name:[a-zA-Z0-9-* ]+}", managementinterface.CheckInterfaceHandler).Methods("GET")
 	router.HandleFunc("/disk-memory", managementinterface.DiskMemoryHandler).Methods("GET")
-	router.HandleFunc("/audiorecording", managementinterface.GenAudioRecordingHandler(config.config)).Methods("GET")      // Form to view and/or set audio recording manually.
+	router.HandleFunc("/audiorecording", managementinterface.GenAudioRecordingHandler(config)).Methods("GET")             // Form to view and/or set audio recording manually.
 	router.HandleFunc("/low-power-thermal-recording", managementinterface.LowPowerThermalRecordingHandler).Methods("GET") // Form to view and/or set audio recording manually.
-	router.HandleFunc("/location", managementinterface.GenLocationHandler(config.config)).Methods("GET")                  // Form to view and/or set location manually.
+	router.HandleFunc("/location", managementinterface.GenLocationHandler(config)).Methods("GET")                         // Form to view and/or set location manually.
 	router.HandleFunc("/clock", managementinterface.TimeHandler).Methods("GET")                                           // Form to view and/or adjust time settings.
-	router.HandleFunc("/about", managementinterface.AboutHandlerGen(config.config)).Methods("GET")
+	router.HandleFunc("/about", managementinterface.AboutHandlerGen(config)).Methods("GET")
 	router.HandleFunc("/advanced", managementinterface.AdvancedMenuHandler).Methods("GET")
 	router.HandleFunc("/camera", managementinterface.CameraHandler).Methods("GET")
 	router.HandleFunc("/camera/snapshot", managementinterface.CameraSnapshot).Methods("GET")
@@ -264,7 +259,7 @@ func main() {
 
 	// API
 	apiRouter := router.PathPrefix("/api").Subrouter()
-	apiObj, err := api.NewAPI(apiRouter, config.config, version, log)
+	apiObj, err := api.NewAPI(apiRouter, config, version, log)
 	if err != nil {
 		log.Fatal(err)
 		return
@@ -379,9 +374,12 @@ func main() {
 	// Handle the frame listener in a separate goroutine
 	go handleFrameListenerLoop()
 
-	listenAddr := fmt.Sprintf(":%d", config.Port)
-	log.Printf("listening on %s", listenAddr)
-	log.Fatal(http.ListenAndServe(listenAddr, router))
+	listener, err := httpListener()
+	if err != nil {
+		log.Fatal(err)
+	}
+	log.Printf("listening on %s", listener.Addr())
+	log.Fatal(http.Serve(listener, router))
 }
 
 func handleFrameListenerLoop() {

@@ -35,6 +35,21 @@ func TestMoveLegacyTrapSettings(t *testing.T) {
 			want:      `{"trap": {"trap-duration": "3m", "enabled": true}}`,
 		},
 		{
+			name:      "only null trap durations",
+			newConfig: `{"comms": {"trap-duration": null, "protect-duration": null}}`,
+			want:      `{}`,
+		},
+		{
+			name:      "null trap duration with other comms settings",
+			newConfig: `{"comms": {"enable": true, "trap-duration": null}}`,
+			want:      `{"comms": {"enable": true}}`,
+		},
+		{
+			name:      "empty comms section is left alone",
+			newConfig: `{"comms": {}}`,
+			want:      `{"comms": {}}`,
+		},
+		{
 			name:      "no trap settings",
 			newConfig: `{"comms": {"enable": false}, "windows": {"start-recording": "-30m"}}`,
 			want:      `{"comms": {"enable": false}, "windows": {"start-recording": "-30m"}}`,
