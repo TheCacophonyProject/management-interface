@@ -19,7 +19,7 @@ require (
 
 require (
 	github.com/TheCacophonyProject/go-utils v0.1.3
-	github.com/TheCacophonyProject/rpi-net-manager v0.8.0
+	github.com/TheCacophonyProject/rpi-net-manager v0.7.0
 	github.com/TheCacophonyProject/thermal-recorder v1.22.1-0.20260824040849-d5cdde9a116e
 	github.com/TheCacophonyProject/trap-controller v0.1.1
 	github.com/alexflint/go-arg v1.4.3
