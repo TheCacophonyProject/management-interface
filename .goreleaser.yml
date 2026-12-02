@@ -21,25 +21,27 @@ builds:
     ldflags: -s -w -X main.version={{.Version}}
     hooks:
       pre:
-        - packr
         - tsc
-      post: packr clean
 
 nfpms:
   - vendor: The Cacophony Project
-    homepage: http://cacophony.org.nz/
+    homepage: https://cacophony.org.nz
     maintainer: Cacophony Developers <coredev@cacophony.org.nz>
-    description: Management interface for Cacophonators
+    description: Management interface for DOC AI Cam
     license: GPL v3.0
     file_name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Arch }}"
     formats:
       - deb
+    deb:
+      compression: xz
     bindir: /usr/bin
     contents:
       - src: _release/managementd-avahi.service
         dst: /etc/avahi/services/managementd.service
       - src: _release/managementd.service
         dst: /etc/systemd/system/managementd.service
+      - src: _release/managementd.socket
+        dst: /etc/systemd/system/managementd.socket
     scripts:
       postinstall: "_release/postinstall.sh"
 
