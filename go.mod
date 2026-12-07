@@ -4,14 +4,13 @@ go 1.25.0
 
 require (
 	github.com/TheCacophonyProject/audiobait/v3 v3.0.1
-	github.com/TheCacophonyProject/event-reporter/v3 v3.11.0
-	github.com/TheCacophonyProject/go-api v1.2.2
-	github.com/TheCacophonyProject/go-config v1.36.0
+	github.com/TheCacophonyProject/event-reporter/v3 v3.14.0
+	github.com/TheCacophonyProject/go-api v1.4.0
+	github.com/TheCacophonyProject/go-config v1.37.0
 	github.com/TheCacophonyProject/go-cptv v0.0.0-20211109233846-8c32a5d161f7
 	github.com/TheCacophonyProject/lepton3 v0.0.0-20211005194419-22311c15d6ee
-	github.com/TheCacophonyProject/rtc-utils v1.2.0
-	github.com/TheCacophonyProject/salt-updater v0.8.2
-	github.com/gobuffalo/packr v1.30.1
+	github.com/TheCacophonyProject/rtc-utils v1.3.1
+	github.com/TheCacophonyProject/salt-updater v0.10.1
 	github.com/godbus/dbus v4.1.0+incompatible
 	github.com/gorilla/mux v1.8.0
 	github.com/nathan-osman/go-sunrise v1.0.0 // indirect
@@ -22,7 +21,7 @@ require (
 	github.com/TheCacophonyProject/go-utils v0.1.3
 	github.com/TheCacophonyProject/rpi-net-manager v0.7.0
 	github.com/TheCacophonyProject/thermal-recorder v1.22.1-0.20260824040849-d5cdde9a116e
-	github.com/TheCacophonyProject/trap-controller v0.0.0-20230227002937-262a1adfaa47
+	github.com/TheCacophonyProject/trap-controller v0.1.1
 	github.com/alexflint/go-arg v1.4.3
 	golang.org/x/text v0.41.0
 )
@@ -34,7 +33,6 @@ require (
 	github.com/boltdb/bolt v1.3.1 // indirect
 	github.com/fsnotify/fsnotify v1.7.0 // indirect
 	github.com/gobuffalo/envy v1.10.2 // indirect
-	github.com/gobuffalo/packd v1.0.2 // indirect
 	github.com/godbus/dbus/v5 v5.1.0 // indirect
 	github.com/gofrs/flock v0.12.1 // indirect
 	github.com/hashicorp/hcl v1.0.0 // indirect

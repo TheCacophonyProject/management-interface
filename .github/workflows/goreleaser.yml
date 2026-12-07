@@ -79,12 +79,6 @@ jobs:
       - name: Install typescript
         run: make install-typescript
 
-      - name: Install packr
-        run: make install-packr
-
-      - name: Install packr
-        run: go install github.com/gobuffalo/packr/v2/packr2@latest
-
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@v6
         with:

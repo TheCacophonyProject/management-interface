@@ -23,8 +23,9 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/json"
-	"fmt"
+	"errors"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -34,8 +35,6 @@ import (
 	"time"
 
 	"github.com/godbus/dbus"
-
-	"github.com/gobuffalo/packr"
 
 	"github.com/gorilla/mux"
 	"golang.org/x/net/websocket"
@@ -105,6 +104,7 @@ func maybeTriggerStayOnFor() {
 
 type Args struct {
 	logging.LogArgs
+	IdleTimeout time.Duration `arg:"--idle-timeout" default:"10m" help:"when started by socket activation, exit after this long without requests or clients (0 to never exit)"`
 }
 
 func (Args) Version() string {
@@ -207,27 +207,26 @@ func main() {
 	args := procArgs()
 
 	log = logging.NewLogger(args.LogLevel)
+	idleTimeout = args.IdleTimeout
 
 	log.Printf("running version: %s", version)
 
-	config, err := ParseConfig(configDir)
+	config, err := goconfig.New(configDir)
 	if err != nil {
 		log.Fatal(err)
 		return
 	}
-	log.Printf("config: %v", config)
-	if config.Port != 80 {
-		log.Printf("warning: avahi service is advertised on port 80 but port %v is being used", config.Port)
-	}
 
 	router := mux.NewRouter()
+	router.Use(trackActivity)
+	lastRequest.Store(time.Now().UnixNano())
 
 	// Serve up static content.
-	static := packr.NewBox("../../static")
-	router.PathPrefix("/static/").Handler(http.StripPrefix("/static/", http.FileServer(static)))
+	static := managementinterface.StaticFS()
+	router.PathPrefix("/static/").Handler(http.StripPrefix("/static/", http.FileServer(http.FS(static))))
 	router.Handle("/ws", websocket.Handler(WebsocketServer))
 	router.HandleFunc("/favicon.ico", func(w http.ResponseWriter, r *http.Request) {
-		favicon, err := static.Find("favicon.ico")
+		favicon, err := fs.ReadFile(static, "favicon.ico")
 		if err != nil {
 			http.Error(w, "Favicon not found", http.StatusNotFound)
 			return
@@ -246,11 +245,11 @@ func main() {
 	router.HandleFunc("/network", managementinterface.NetworkHandler).Methods("GET")
 	router.HandleFunc("/interface-status/{name:[a-zA-Z0-9-* ]+}", managementinterface.CheckInterfaceHandler).Methods("GET")
 	router.HandleFunc("/disk-memory", managementinterface.DiskMemoryHandler).Methods("GET")
-	router.HandleFunc("/audiorecording", managementinterface.GenAudioRecordingHandler(config.config)).Methods("GET")      // Form to view and/or set audio recording manually.
+	router.HandleFunc("/audiorecording", managementinterface.GenAudioRecordingHandler(config)).Methods("GET")             // Form to view and/or set audio recording manually.
 	router.HandleFunc("/low-power-thermal-recording", managementinterface.LowPowerThermalRecordingHandler).Methods("GET") // Form to view and/or set audio recording manually.
-	router.HandleFunc("/location", managementinterface.GenLocationHandler(config.config)).Methods("GET")                  // Form to view and/or set location manually.
+	router.HandleFunc("/location", managementinterface.GenLocationHandler(config)).Methods("GET")                         // Form to view and/or set location manually.
 	router.HandleFunc("/clock", managementinterface.TimeHandler).Methods("GET")                                           // Form to view and/or adjust time settings.
-	router.HandleFunc("/about", managementinterface.AboutHandlerGen(config.config)).Methods("GET")
+	router.HandleFunc("/about", managementinterface.AboutHandlerGen(config)).Methods("GET")
 	router.HandleFunc("/advanced", managementinterface.AdvancedMenuHandler).Methods("GET")
 	router.HandleFunc("/camera", managementinterface.CameraHandler).Methods("GET")
 	router.HandleFunc("/camera/snapshot", managementinterface.CameraSnapshot).Methods("GET")
@@ -265,7 +264,7 @@ func main() {
 
 	// API
 	apiRouter := router.PathPrefix("/api").Subrouter()
-	apiObj, err := api.NewAPI(apiRouter, config.config, version, log)
+	apiObj, err := api.NewAPI(apiRouter, config, version, log)
 	if err != nil {
 		log.Fatal(err)
 		return
@@ -380,9 +379,29 @@ func main() {
 	// Handle the frame listener in a separate goroutine
 	go handleFrameListenerLoop()
 
-	listenAddr := fmt.Sprintf(":%d", config.Port)
-	log.Printf("listening on %s", listenAddr)
-	log.Fatal(http.ListenAndServe(listenAddr, router))
+	listener, socketActivated, err := httpListener()
+	if err != nil {
+		log.Fatal(err)
+	}
+	srv := &http.Server{Handler: router}
+	// Closed once srv has been shut down and the requests in progress have finished.
+	shutDown := make(chan struct{})
+	if socketActivated {
+		log.Printf("listening on %s, socket activated", listener.Addr())
+		go func() {
+			shutdownWhenIdle(srv)
+			close(shutDown)
+		}()
+	} else {
+		log.Printf("listening on %s", listener.Addr())
+	}
+	if err := srv.Serve(listener); !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
+	// Serve returns as soon as Shutdown is called, so wait for it to finish.
+	<-shutDown
+	// The frame socket's listener doesn't get to remove it, as nothing returns.
+	os.Remove(frameSocket)
 }
 
 func handleFrameListenerLoop() {
