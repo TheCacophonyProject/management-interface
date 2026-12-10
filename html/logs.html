@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <title>Logs</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/css/bootstrap.min.css">
+</head>
+
+<body>
+    {{template "navbar"}}
+
+    <div class="container">
+        <div class="container pt-5 pl-0">
+            <h2>Logs<br></h2>
+        </div>
+        <hr>
+        <p>Download the camera's logs (gzipped). At most the newest 100,000 lines are included, so longer periods may not go back the full time on busy cameras. Keep this page open while the logs are being prepared.</p>
+        <button class="btn btn-primary btn-block mt-3 log-btn" data-hours="48">Download last 2 days</button>
+        <button class="btn btn-primary btn-block mt-3 log-btn" data-hours="336">Download last 2 weeks</button>
+        <button class="btn btn-primary btn-block mt-3 log-btn" data-hours="1440">Download last 2 months</button>
+        <p id="status" class="mt-3" role="status"></p>
+    </div>
+
+    <script src="/static/js/jquery-3.3.1.slim.min.js"></script>
+    <script src="/static/js/bootstrap.min.js"></script>
+    <script>
+        $(".log-btn").on("click", async function () {
+            const hours = $(this).data("hours");
+            const buttons = $(".log-btn").prop("disabled", true);
+            const status = $("#status").removeClass("text-danger").text("Preparing logs for download...");
+            const started = Date.now();
+            const timer = setInterval(function () {
+                status.text("Preparing logs for download... " + Math.round((Date.now() - started) / 1000) + "s");
+            }, 1000);
+            try {
+                const resp = await fetch("/logs/download?hours=" + hours);
+                if (!resp.ok) {
+                    throw new Error(await resp.text());
+                }
+                const url = URL.createObjectURL(await resp.blob());
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "logs-last-" + hours + "-hours.log.gz";
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                const max = resp.headers.get("X-Logs-Truncated");
+                status.text(max ? "Logs downloaded. There were more logs in this time than the limit, so only the newest " + max + " lines were included." : "Logs downloaded.");
+            } catch (e) {
+                status.addClass("text-danger").text("Failed to download logs: " + e.message);
+            } finally {
+                clearInterval(timer);
+                buttons.prop("disabled", false);
+            }
+        });
+    </script>
+</body>
+
+</html>

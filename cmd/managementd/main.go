@@ -259,6 +259,8 @@ func main() {
 	router.HandleFunc("/modem", managementinterface.Modem).Methods("GET")
 	router.HandleFunc("/battery", managementinterface.Battery).Methods("GET")
 	router.HandleFunc("/trap", managementinterface.Trap).Methods("GET")
+	router.HandleFunc("/logs", managementinterface.Logs).Methods("GET")
+	router.HandleFunc("/logs/download", managementinterface.DownloadLogs).Methods("GET")
 	router.HandleFunc("/battery-csv", managementinterface.DownloadBatteryCSV).Methods("GET")
 	router.HandleFunc("/temperature-csv", managementinterface.DownloadTemperatureCSV).Methods("GET")
 
