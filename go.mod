@@ -4,9 +4,9 @@ go 1.25.0
 
 require (
 	github.com/TheCacophonyProject/audiobait/v3 v3.0.1
-	github.com/TheCacophonyProject/event-reporter/v3 v3.14.0
-	github.com/TheCacophonyProject/go-api v1.4.0
-	github.com/TheCacophonyProject/go-config v1.37.0
+	github.com/TheCacophonyProject/event-reporter/v3 v3.15.1
+	github.com/TheCacophonyProject/go-api v1.4.1
+	github.com/TheCacophonyProject/go-config v1.38.0
 	github.com/TheCacophonyProject/go-cptv v0.0.0-20211109233846-8c32a5d161f7
 	github.com/TheCacophonyProject/lepton3 v0.0.0-20211005194419-22311c15d6ee
 	github.com/TheCacophonyProject/rtc-utils v1.3.1
