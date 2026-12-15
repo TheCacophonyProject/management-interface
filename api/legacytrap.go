@@ -21,11 +21,20 @@ var legacyCommsTrapKeys = map[string]string{
 
 // moveLegacyTrapSettings moves trap settings set in the comms section of newConfig,
 // keyed by section, to the trap section. Settings also given in the trap section win.
-func moveLegacyTrapSettings(newConfig map[string]any) {
+// The exception is trap-species when the output is at-esl, which isn't a trap and has its
+// own list in the comms section: it's renamed there to target-species.
+func moveLegacyTrapSettings(newConfig map[string]any, currentCommsOut string) {
 	comms, ok := newConfig[goconfig.CommsKey].(map[string]any)
 	if !ok {
 		return
 	}
+	commsOut := currentCommsOut
+	if given, ok := comms["comms-out"].(string); ok {
+		// Sidekick's "uart" is trap-control.
+		commsOut = goconfig.NormaliseCommsOut(given)
+		comms["comms-out"] = commsOut
+	}
+	atESL := commsOut == goconfig.CommsOutAtESL
 	commsLen := len(comms)
 	trap := map[string]any{}
 	for commsKey, trapKey := range legacyCommsTrapKeys {
@@ -40,6 +49,12 @@ func moveLegacyTrapSettings(newConfig map[string]any) {
 			}
 			// Sidekick sends no species as null.
 			value = map[string]any{}
+		}
+		if commsKey == "trap-species" && atESL {
+			if _, ok := comms["target-species"]; !ok {
+				comms["target-species"] = value
+			}
+			continue
 		}
 		trap[trapKey] = value
 	}
@@ -84,11 +99,17 @@ type legacyComms struct {
 	ProtectDuration      time.Duration
 }
 
+// newLegacyComms is the comms section as Sidekick reads it, with the trap settings in it.
 func newLegacyComms(comms goconfig.Comms, trap goconfig.Trap) legacyComms {
+	targetSpecies := trap.TargetSpecies
+	if comms.CommsOut == goconfig.CommsOutAtESL {
+		// at-esl has its own list, which Sidekick reads as it did before it moved.
+		targetSpecies = comms.TargetSpecies
+	}
 	return legacyComms{
 		Comms:                comms,
 		TrapEnabledByDefault: trap.EnabledByDefault(),
-		TrapSpecies:          trap.TargetSpecies,
+		TrapSpecies:          targetSpecies,
 		TrapDuration:         trap.TrapDuration,
 		ProtectSpecies:       trap.ProtectSpecies,
 		ProtectDuration:      trap.ProtectDuration,

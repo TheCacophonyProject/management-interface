@@ -420,11 +420,10 @@ func (api *ManagementAPI) Reboot(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusOK)
 }
 
-// Comms types that need thermal-motion to run the classifier and postprocess tracks.
-var postProcessingComms = []string{"at-esl"}
-
-// Comms types that work in low power mode, any other comms type needs medium or high power.
-var lowPowerComms = []string{"at-esl"}
+// Comms types that need postprocessing, or that work in low power mode, are defined in
+// go-config along with their rules. Config sync applies those rules too.
+var postProcessingComms = goconfig.PostProcessingComms
+var lowPowerComms = goconfig.LowPowerComms
 
 // ensureThermalMotionForComms enables run-classifier in the thermal-motion
 // section when comms is enabled, with postprocess only enabled when comms-out is
@@ -436,26 +435,16 @@ func (api *ManagementAPI) ensureThermalMotionForComms(newConfig map[string]any) 
 	}
 	enable, _ := comms["enable"].(bool)
 	commsOut, _ := comms["comms-out"].(string)
-	postProcess := slices.Contains(postProcessingComms, commsOut)
+	runClassifier, postProcess := goconfig.ThermalMotionForComms(enable, commsOut)
 
 	// Only the keys set here are changed, the rest of the section is kept.
 	thermalMotion, ok := newConfig[goconfig.ThermalMotionKey].(map[string]any)
 	if !ok {
 		thermalMotion = map[string]any{}
 	}
-	if !enable {
-		thermalMotion["run-classifier"] = false
-		thermalMotion["postprocess"] = false
-		log.Info("comms is disabled, disabling run-classifier and postprocess in thermal-motion")
-	} else if postProcess {
-		thermalMotion["run-classifier"] = true
-		thermalMotion["postprocess"] = true
-		log.Infof("comms-out is %s, enabling run-classifier and postprocess in thermal-motion", commsOut)
-	} else {
-		thermalMotion["run-classifier"] = true
-		thermalMotion["postprocess"] = false
-		log.Infof("comms-out is %s, enabling run-classifier and disabling postprocess in thermal-motion", commsOut)
-	}
+	thermalMotion["run-classifier"] = runClassifier
+	thermalMotion["postprocess"] = postProcess
+	log.Infof("comms enabled %v, comms-out is %q: setting run-classifier %v and postprocess %v in thermal-motion", enable, commsOut, runClassifier, postProcess)
 	newConfig[goconfig.ThermalMotionKey] = thermalMotion
 }
 
@@ -697,8 +686,12 @@ func (api *ManagementAPI) SetConfig(w http.ResponseWriter, r *http.Request) {
 		ensureLowPowerForInstantClassify(newConfig)
 		api.ensurePowerModeForComms(newConfig)
 	}
-	// After the above, which look at whether the comms section was given.
-	moveLegacyTrapSettings(newConfig)
+	var currentComms goconfig.Comms
+	if err := api.config.Unmarshal(goconfig.CommsKey, &currentComms); err != nil {
+		serverError(&w, err)
+		return
+	}
+	moveLegacyTrapSettings(newConfig, currentComms.CommsOut)
 
 	if err := api.checkTrapProgram(newConfig); err != nil {
 		badRequest(&w, err)
@@ -778,7 +771,12 @@ func (api *ManagementAPI) GetConfig(w http.ResponseWriter, r *http.Request) {
 		serverError(&w, fmt.Errorf("unexpected comms config type %T", values[goconfig.CommsKey]))
 		return
 	}
-	values[goconfig.CommsKey] = newLegacyComms(*comms, trap)
+	legacy := newLegacyComms(*comms, trap)
+	if !fromManagementInterface && legacy.CommsOut == goconfig.CommsOutTrapControl {
+		// Sidekick only knows trap control as "uart".
+		legacy.CommsOut = goconfig.CommsOutLegacyUART
+	}
+	values[goconfig.CommsKey] = legacy
 
 	configValuesCC := map[string]interface{}{}
 	for k, v := range values {
