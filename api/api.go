@@ -2553,28 +2553,11 @@ func (api *ManagementAPI) GetAudioRecordings(w http.ResponseWriter, r *http.Requ
 }
 
 func (api *ManagementAPI) UploadLogs(w http.ResponseWriter, r *http.Request) {
-	twoWeeksAgo := time.Now().AddDate(0, 0, -14).Format("2006-01-02")
-	journalctlCmd := exec.Command("journalctl", "--since", twoWeeksAgo)
-
+	// Only the newest 20,000 lines are uploaded, piped straight into gzip.
 	logFileName := "/tmp/journalctl-logs-last-2-weeks.log"
-	logFile, err := os.Create(logFileName)
-	if err != nil {
-		log.Printf("Failed to create log file: %v", err)
-		serverError(&w, err)
-		return
-	}
-	defer logFile.Close()
-
-	journalctlCmd.Stdout = logFile
-
-	if err := journalctlCmd.Run(); err != nil {
-		log.Printf("Failed to run journalctl command: %v", err)
-		serverError(&w, err)
-		return
-	}
-
-	if err := exec.Command("gzip", "-f", logFileName).Run(); err != nil {
-		log.Printf("Failed to compress log file: %v", err)
+	compressCmd := fmt.Sprintf(`set -o pipefail; journalctl --since "2 weeks ago" -r -n 20000 | gzip > "%s.gz"`, logFileName)
+	if out, err := exec.Command("/bin/bash", "-c", compressCmd).CombinedOutput(); err != nil {
+		log.Printf("Failed to create compressed log file: %v: %s", err, out)
 		serverError(&w, err)
 		return
 	}
