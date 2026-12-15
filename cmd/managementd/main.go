@@ -259,6 +259,7 @@ func main() {
 	router.HandleFunc("/modem", managementinterface.Modem).Methods("GET")
 	router.HandleFunc("/battery", managementinterface.Battery).Methods("GET")
 	router.HandleFunc("/trap", managementinterface.Trap).Methods("GET")
+	router.HandleFunc("/logs", managementinterface.Logs).Methods("GET")
 	router.HandleFunc("/battery-csv", managementinterface.DownloadBatteryCSV).Methods("GET")
 	router.HandleFunc("/temperature-csv", managementinterface.DownloadTemperatureCSV).Methods("GET")
 
@@ -347,6 +348,7 @@ func main() {
 	apiRouter.HandleFunc("/enable-wifi", apiObj.EnableWifi).Methods("POST")
 	apiRouter.HandleFunc("/enable-hotspot", apiObj.EnableHotspot).Methods("POST")
 	apiRouter.HandleFunc("/wifi-status", apiObj.GetConnectionStatus).Methods("GET")
+	apiRouter.HandleFunc("/download-logs", apiObj.DownloadLogs).Methods("GET")
 	apiRouter.HandleFunc("/upload-logs", apiObj.UploadLogs).Methods("PUT")
 	apiRouter.HandleFunc("/erase-flash", apiObj.EraseFlash).Methods("POST")
 
