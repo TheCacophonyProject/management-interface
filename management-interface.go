@@ -550,6 +550,10 @@ func Battery(w http.ResponseWriter, r *http.Request) {
 	executeTemplate(w, "battery.html", nil)
 }
 
+func Logs(w http.ResponseWriter, r *http.Request) {
+	executeTemplate(w, "logs.html", nil)
+}
+
 func DownloadTemperatureCSV(w http.ResponseWriter, r *http.Request) {
 	filePath := "/var/log/temperature.csv"
 
